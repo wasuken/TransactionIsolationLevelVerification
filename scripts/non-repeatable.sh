@@ -7,34 +7,69 @@ echo "========================================"
 
 reset_data
 
-echo -e "\n### Session A: READ COMMITTED で開始 ###"
-set_isolation "Session-A" "READ COMMITTED"
-mysql_exec "Session-A" "START TRANSACTION;"
-show_data "Session-A"
+echo -e "\n起動中..."
 
-echo -e "\n### Session B: Aliceの残高を更新してコミット ###"
-set_isolation "Session-B" "READ COMMITTED"
-mysql_exec "Session-B" "START TRANSACTION;"
-mysql_exec "Session-B" "UPDATE accounts SET balance = 1500.00 WHERE name = 'Alice';"
-mysql_exec "Session-B" "COMMIT;"
+# Session A
+{
+    cat <<'SQL'
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+START TRANSACTION;
+SELECT '1. First Read' AS '--- Step ---';
+SELECT * FROM accounts WHERE name = 'Alice';
+SQL
+    sleep 2
+    cat <<'SQL'
+SELECT '2. Second Read (Non-Repeatable?)' AS '--- Step ---';
+SELECT * FROM accounts WHERE name = 'Alice';
+COMMIT;
+SQL
+} | docker exec -i $DB_CONTAINER mysql $DB_NAME 2>&1 | grep -v "Warning" &
 
-echo -e "\n### Session A: 同じクエリを再実行 ###"
-echo "期待: 1500が見える（Non-Repeatable Read）"
-show_data "Session-A"
+sleep 1
 
-mysql_exec "Session-A" "COMMIT;"
+# Session B
+{
+    cat <<'SQL'
+START TRANSACTION;
+SELECT '--- Session B: Updating & Commit ---' AS step;
+UPDATE accounts SET balance = 1500.00 WHERE name = 'Alice';
+COMMIT;
+SQL
+} | docker exec -i $DB_CONTAINER mysql $DB_NAME 2>&1 | grep -v "Warning"
+
+wait
 
 echo -e "\n=== 比較: REPEATABLE READ なら？ ==="
 reset_data
 
-set_isolation "Session-A" "REPEATABLE READ"
-mysql_exec "Session-A" "START TRANSACTION;"
-show_data "Session-A"
+# Session A (REPEATABLE READ)
+{
+    cat <<'SQL'
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION;
+SELECT '1. First Read' AS '--- Step ---';
+SELECT * FROM accounts WHERE name = 'Alice';
+SQL
+    sleep 2
+    cat <<'SQL'
+SELECT '2. Second Read (Repeatable!)' AS '--- Step ---';
+SELECT * FROM accounts WHERE name = 'Alice';
+COMMIT;
+SQL
+} | docker exec -i $DB_CONTAINER mysql $DB_NAME 2>&1 | grep -v "Warning" &
 
-mysql_exec "Session-B" "START TRANSACTION;"
-mysql_exec "Session-B" "UPDATE accounts SET balance = 1500.00 WHERE name = 'Alice';"
-mysql_exec "Session-B" "COMMIT;"
+sleep 1
 
-echo "期待: 1000のまま（Repeatable Read保証）"
-show_data "Session-A"
-mysql_exec "Session-A" "COMMIT;"
+# Session B
+{
+    cat <<'SQL'
+START TRANSACTION;
+UPDATE accounts SET balance = 1500.00 WHERE name = 'Alice';
+COMMIT;
+SQL
+} | docker exec -i $DB_CONTAINER mysql $DB_NAME 2>&1 | grep -v "Warning"
+
+wait
+
+echo -e "\n=== Final State ==="
+show_data "ADMIN"

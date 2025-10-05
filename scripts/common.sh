@@ -12,7 +12,7 @@ mysql_exec() {
     local sql="$@"
 
     echo "[$session_name] $sql"
-    docker exec -i $DB_CONTAINER mysql -u$DB_USER -p$DB_PASS $DB_NAME -e "$sql"
+    docker exec -i $DB_CONTAINER mysql -u$DB_USER $DB_NAME -e "$sql"
 }
 
 # 分離レベル設定

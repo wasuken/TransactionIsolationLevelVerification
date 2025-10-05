@@ -7,33 +7,40 @@ echo "========================================"
 
 reset_data
 
-echo -e "\n### Session A: 範囲検索 ###"
-set_isolation "Session-A" "REPEATABLE READ"
-mysql_exec "Session-A" "START TRANSACTION;"
-mysql_exec "Session-A" "SELECT * FROM accounts WHERE balance >= 1000 ORDER BY id;"
+echo -e "\n起動中..."
 
-echo -e "\n### Session B: 新規行を追加 ###"
-mysql_exec "Session-B" "START TRANSACTION;"
-mysql_exec "Session-B" "INSERT INTO accounts (name, balance) VALUES ('Dave', 1200.00);"
-mysql_exec "Session-B" "COMMIT;"
+# Session A
+{
+    cat <<'SQL'
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION;
+SELECT '1. First Range Query' AS '--- Step ---';
+SELECT * FROM accounts WHERE balance >= 1000 ORDER BY id;
+SQL
+    sleep 2
+    cat <<'SQL'
+SELECT '2. Second Range Query (Phantom?)' AS '--- Step ---';
+SELECT * FROM accounts WHERE balance >= 1000 ORDER BY id;
+COMMIT;
+SQL
+} | docker exec -i $DB_CONTAINER mysql $DB_NAME 2>&1 | grep -v "Warning" &
 
-echo -e "\n### Session A: 同じ範囲検索を再実行 ###"
-echo "期待（MySQL InnoDB）: Daveは見えない（Next-Key Lockで防止）"
-mysql_exec "Session-A" "SELECT * FROM accounts WHERE balance >= 1000 ORDER BY id;"
+sleep 1
 
-mysql_exec "Session-A" "COMMIT;"
+# Session B
+{
+    cat <<'SQL'
+START TRANSACTION;
+SELECT '--- Session B: Inserting New Row ---' AS step;
+INSERT INTO accounts (name, balance) VALUES ('Dave', 1200.00);
+COMMIT;
+SQL
+} | docker exec -i $DB_CONTAINER mysql $DB_NAME 2>&1 | grep -v "Warning"
 
-echo -e "\n### 検証: SERIALIZABLEとの違い ###"
-reset_data
+wait
 
-set_isolation "Session-A" "SERIALIZABLE"
-mysql_exec "Session-A" "START TRANSACTION;"
-mysql_exec "Session-A" "SELECT * FROM accounts WHERE balance >= 1000 ORDER BY id;"
+echo -e "\n=== MySQL InnoDB の挙動 ==="
+echo "期待: Daveは見えない（Next-Key Lockで防止）"
 
-echo -e "\n### Session B: INSERTを試みる ###"
-echo "期待: ロック待ちまたはタイムアウト"
-timeout 3 docker exec -i $DB_CONTAINER mysql -u$DB_USER -p$DB_PASS $DB_NAME -e \
-    "SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE; START TRANSACTION; INSERT INTO accounts (name, balance) VALUES ('Dave', 1200.00);" \
-    2>&1 || echo "⏱ Timeout: SERIALIZABLE がロックした"
-
-mysql_exec "Session-A" "COMMIT;"
+echo -e "\n=== Final State ==="
+show_data "ADMIN"

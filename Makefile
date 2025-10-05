@@ -55,6 +55,12 @@ test-phantom:
 test-serializable:
 	@bash scripts/serializable.sh
 
+test-all: test-dirty test-non-repeatable test-phantom test-serializable
+	@echo ""
+	@echo "======================================"
+	@echo "✅ All isolation level tests completed"
+	@echo "======================================"
+
 session-a:
 	@echo "Session A ready. Set isolation: SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;"
 	@docker exec -it $(DB_CONTAINER) mysql -u$(DB_USER) -p$(DB_PASS) $(DB_NAME)
@@ -62,6 +68,3 @@ session-a:
 session-b:
 	@echo "Session B ready."
 	@docker exec -it $(DB_CONTAINER) mysql -u$(DB_USER) -p$(DB_PASS) $(DB_NAME)
-
-test-all: test-dirty test-non-repeatable test-phantom test-serializable
-	@echo "✅ All isolation level tests completed"
