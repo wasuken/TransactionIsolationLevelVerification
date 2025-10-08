@@ -68,3 +68,19 @@ session-a:
 session-b:
 	@echo "Session B ready."
 	@docker exec -it $(DB_CONTAINER) mysql -u$(DB_USER) -p$(DB_PASS) $(DB_NAME)
+
+# 新規: Pythonテスト用
+test-shell:
+	@echo "=== Python Test Shell ==="
+	@echo "Usage: pytest test_dirty_read.py -v"
+	@docker exec -it isolation-test-runner bash
+
+pytest:
+	@docker exec isolation-test-runner pytest -v
+
+pytest-watch:
+	@docker exec isolation-test-runner pytest -v --color=yes --tb=short -x
+
+# デバッグ用
+inspect-network:
+	@docker network inspect isolation-test_default | grep -A 5 '"Containers"'

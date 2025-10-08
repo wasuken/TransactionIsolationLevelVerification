@@ -13,6 +13,34 @@ services:
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
       - ./my.cnf:/etc/mysql/conf.d/custom.cnf
       - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "--silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  test-runner:
+    image: python:3.12-slim
+    container_name: isolation-test-runner
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./tests:/tests
+      - ./scripts:/scripts
+      - ./requirements.txt:/requirements.txt
+    working_dir: /tests
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: testuser
+      DB_PASS: testpass
+      DB_NAME: testdb
+    command: |
+      bash -c "
+        pip install --no-cache-dir -r /requirements.txt &&
+        tail -f /dev/null
+      "
 
 volumes:
   mysql_data:
