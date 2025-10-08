@@ -2,6 +2,7 @@ import pytest
 import mysql.connector
 import os
 
+
 @pytest.fixture(scope="session")
 def db_config():
     """データベース接続設定"""
@@ -11,17 +12,18 @@ def db_config():
         "user": os.getenv("DB_USER", "testuser"),
         "password": os.getenv("DB_PASS", "testpass"),
         "database": os.getenv("DB_NAME", "testdb"),
-        "autocommit": False
+        "autocommit": False,
     }
+
 
 @pytest.fixture
 def db_sessions(db_config):
     """各テストで独立した2つのセッションを提供"""
     conn_a = mysql.connector.connect(**db_config)
     conn_b = mysql.connector.connect(**db_config)
-    
+
     yield conn_a, conn_b
-    
+
     # クリーンアップ
     try:
         conn_a.rollback()
@@ -32,6 +34,7 @@ def db_sessions(db_config):
         conn_a.close()
         conn_b.close()
 
+
 @pytest.fixture
 def admin_conn(db_config):
     """管理用接続（データリセット等）"""
@@ -39,6 +42,7 @@ def admin_conn(db_config):
     conn.autocommit = True
     yield conn
     conn.close()
+
 
 @pytest.fixture(autouse=True)
 def reset_data(admin_conn):
